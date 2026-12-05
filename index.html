@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Symmetry Pro - AI Face Analyzer</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;padding:16px}
+.container{max-width:620px;margin:auto}
+header{text-align:center;padding:10px 0 18px}
+header h1{font-size:26px} header p{color:#94a3b8;font-size:14px;margin-top:4px}
+.badge{display:inline-block;background:#fbbf24;color:#000;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700;margin-top:8px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:18px;padding:16px;margin-bottom:14px}
+.upload{border:2px dashed #38bdf8;border-radius:14px;padding:22px;text-align:center;cursor:pointer}
+.upload b{font-size:17px}.upload span{color:#94a3b8;font-size:13px}
+input[type=file]{display:none}
+.wrap{position:relative;margin-top:12px}
+img,canvas{width:100%;border-radius:14px;display:block}
+canvas{position:absolute;top:0;left:0}
+button{width:100%;padding:14px;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+.btn-blue{background:#38bdf8;color:#000}.btn-gold{background:#fbbf24;color:#000;margin-top:8px}
+#status{text-align:center;color:#fbbf24;font-size:13px;margin:8px 0}
+.scoreBox{text-align:center}
+.big{font-size:56px;font-weight:800;line-height:1}
+.big small{font-size:20px;color:#94a3b8}
+.bar{height:12px;background:#334155;border-radius:20px;overflow:hidden;margin:12px 0}
+.fill{height:100%;background:linear-gradient(90deg,#38bdf8,#fbbf24,#34d399);width:0%;transition:.8s}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.mini{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;text-align:center}
+.mini b{font-size:20px;display:block}.mini span{color:#94a3b8;font-size:12px}
+.advice{margin-top:12px}
+.advice li{list-style:none;background:#0f172a;border-left:4px solid #34d399;padding:10px 12px;border-radius:8px;margin:6px 0;font-size:14px;line-height:1.5}
+.tip{color:#94a3b8;font-size:12px;text-align:center;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>✨ Symmetry Pro</h1>
+<p>AI Face Symmetry • Golden Ratio • Beauty Score</p>
+<span class="badge">POWERED BY MEDIAPIPE AI - 468 LANDMARKS</span>
+</header>
+
+<div class="card">
+<div class="upload" onclick="document.getElementById('file').click()">
+<b>📸 Upload Your Photo</b><br><span>Front face, good light, no filter - best result</span>
+<input type="file" id="file" accept="image/*" onchange="handleFile(event)">
+</div>
+<div class="wrap">
+<img id="preview">
+<canvas id="overlay"></canvas>
+</div>
+<div id="status">AI Model Loading... Please wait 3 sec</div>
+<button class="btn-blue" onclick="analyze()">🔍 Analyze My Face</button>
+</div>
+
+<div class="card" id="result" style="display:none">
+<div class="scoreBox">
+<span style="color:#94a3b8;font-size:13px">YOUR BEAUTY SCORE</span>
+<div class="big"><span id="beauty">0</span><small>/ 100</small></div>
+<div id="verdict" style="font-weight:700;color:#fbbf24">—</div>
+<div class="bar"><div class="fill" id="bar"></div></div>
+</div>
+<div class="grid">
+<div class="mini"><b id="sym">--%</b><span>Face Symmetry</span></div>
+<div class="mini"><b id="golden">--</b><span>Golden Ratio (Ideal 1.618)</span></div>
+<div class="mini"><b id="eyes">--%</b><span>Eye Alignment</span></div>
+<div class="mini"><b id="nose">--%</b><span>Nose Centering</span></div>
+</div>
+<div class="advice"><b>💡 Personal Advice For You:</b><ul id="adviceList"></ul></div>
+<p class="tip">Tip: This is for fun & self-confidence. Real beauty is not just numbers.</p>
+<button class="btn-gold" onclick="location.reload()">🔄 Try Another Photo</button>
+</div>
+</div>
+
+<script>
+let faceMesh, lastImage=null, modelReady=false;
+const img=document.getElementById('preview');
+const canvas=document.getElementById('overlay');
+const ctx=canvas.getContext('2d');
+
+async function init(){
+  faceMesh=new FaceMesh({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}`});
+  faceMesh.setOptions({maxNumFaces:1,refineLandmarks:true,minDetectionConfidence:0.5});
+  faceMesh.onResults(onResults);
+  modelReady=true;
+  document.getElementById('status').innerText='✅ AI Ready - Upload photo now';
+}
+init();
+
+function handleFile(e){
+  const f=e.target.files[0]; if(!f) return;
+  const url=URL.createObjectURL(f);
+  img.onload=()=>{ canvas.width=img.naturalWidth; canvas.height=img.naturalHeight; lastImage=img; document.getElementById('status').innerText='Photo loaded - Tap Analyze'; };
+  img.src=url;
+}
+let pendingResolve=null;
+function onResults(res){
+  if(pendingResolve){ pendingResolve(res); pendingResolve=null; }
+}
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+
+async function analyze(){
+  if(!modelReady){ alert('AI abhi load ho raha hai, 3 sec ruk ke dobara dabao'); return; }
+  if(!lastImage){ alert('Pehle photo upload karo!'); return; }
+  document.getElementById('status').innerText='🔍 AI is scanning 468 face points...';
+  const promise=new Promise(r=>pendingResolve=r);
+  await faceMesh.send({image:lastImage});
+  const res=await promise;
+  if(!res.multiFaceLandmarks || res.multiFaceLandmarks.length===0){
+    alert('Face nahi mila! Front face wali clear photo, achi light me try karo.');
+    document.getElementById('status').innerText='No face found - try clearer photo';
+    return;
+  }
+  const lm=res.multiFaceLandmarks[0];
+  // Draw mesh + center line
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#38bdf8';
+  lm.forEach(p=>{ ctx.beginPath(); ctx.arc(p.x*canvas.width,p.y*canvas.height,2,0,Math.PI*2); ctx.fill(); });
+  const nose=lm[1], chin=lm[152], forehead=lm[10];
+  ctx.strokeStyle='#fbbf24'; ctx.lineWidth=3; ctx.setLineDash([8,6]);
+  ctx.beginPath(); ctx.moveTo(forehead.x*canvas.width, forehead.y*canvas.height); ctx.lineTo(chin.x*canvas.width, chin.y*canvas.height); ctx.stroke();
+
+  // REAL CALCULATIONS
+  const leftEye=lm[33], rightEye=lm[263], leftJaw=lm[234], rightJaw=lm[454], leftMouth=lm[61], rightMouth=lm[291];
+  const centerX=(forehead.x+chin.x)/2;
+  const noseDev=Math.abs(nose.x-centerX)*100;
+  const noseScore=Math.max(0,100-noseDev*350);
+  const leftDist=dist(leftEye,nose), rightDist=dist(rightEye,nose);
+  const eyeScore=Math.max(0,100-Math.abs(leftDist-rightDist)/Math.max(leftDist,rightDist)*200);
+  const jawLeft=dist(leftJaw,nose), jawRight=dist(rightJaw,nose);
+  const jawScore=Math.max(0,100-Math.abs(jawLeft-jawRight)/Math.max(jawLeft,jawRight)*200);
+  const symmetry=Math.round((noseScore*0.4+eyeScore*0.3+jawScore*0.3));
+  const faceH=dist(forehead,chin), faceW=dist(leftJaw,rightJaw);
+  const golden=(faceH/faceW).toFixed(2);
+  const goldenScore=Math.max(0,100-Math.abs(parseFloat(golden)-1.618)*100);
+  const beauty=Math.round(symmetry*0.65+goldenScore*0.35);
+
+  document.getElementById('result').style.display='block';
+  document.getElementById('beauty').innerText=beauty;
+  document.getElementById('sym').innerText=symmetry+'%';
+  document.getElementById('golden').innerText=golden;
+  document.getElementById('eyes').innerText=Math.round(eyeScore)+'%';
+  document.getElementById('nose').innerText=Math.round(noseScore)+'%';
+  document.getElementById('bar').style.width=beauty+'%';
+  document.getElementById('verdict').innerText = beauty>=90?'🌟 STUNNING - Top 5%':beauty>=80?'😍 VERY BEAUTIFUL':beauty>=70?'✨ BEAUTIFUL':beauty>=60?'👍 LOVELY & CHARMING':'💖 UNIQUE BEAUTY';
+  document.getElementById('status').innerText='✅ Analysis Complete!';
+
+  const adv=[];
+  if(symmetry>=90) adv.push('Your symmetry is excellent - you photograph very well. Keep natural poses.');
+  else if(symmetry>=75) adv.push('Your symmetry is very good. Slight tilt in photos can make it look 100% perfect.');
+  else adv.push('Try taking photos straight-on with equal light on both sides - symmetry looks higher.');
+  if(parseFloat(golden)>1.70) adv.push('Your face is slightly longer - side-part hairstyle & fuller brows suit you.');
+  else if(parseFloat(golden)<1.50) adv.push('Your face is slightly wider - high ponytail & long earrings will elongate it.');
+  else adv.push('Your Golden Ratio is near ideal 1.618 - this is why your face looks balanced.');
+  if(eyeScore<85) adv.push('For Eye Alignment: Sleep 7-8 hours & avoid rubbing eyes - it improves eye balance.');
+  adv.push('Beauty Tip: Drink water, good sleep & smile - smile adds +10 to any score!');
+  adv.push('Confidence Tip: Eye contact + smile matters more than any number.');
+  document.getElementById('adviceList').innerHTML=adv.map(a=>`<li>${a}</li>`).join('');
+  window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+}
+</script>
+</body>
+  </html>
